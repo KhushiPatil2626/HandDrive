@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HandDrive – Virtual Hand Controlled Car Game</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0ff;
+    font-family: 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1 {
+    font-size: clamp(1.4rem, 3vw, 2.2rem);
+    text-align: center;
+    margin: 14px 0 6px;
+    color: #00e5ff;
+    text-shadow: 0 0 18px #00e5ff88;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  #subtitle {
+    font-size: 0.75rem;
+    color: #557;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+  }
+
+  #layout {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+    max-width: 1100px;
+    padding: 0 10px 20px;
+  }
+
+  #gameWrap { position: relative; flex-shrink: 0; }
+
+  #gameCanvas {
+    display: block;
+    border: 2px solid #00e5ff44;
+    border-radius: 6px;
+    box-shadow: 0 0 30px #00e5ff22;
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.78);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    border-radius: 6px;
+    z-index: 10;
+  }
+  #overlay.hidden { display: none; }
+
+  #overlayTitle {
+    font-size: clamp(1.6rem, 4vw, 2.6rem);
+    color: #00e5ff;
+    text-shadow: 0 0 20px #00e5ff;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+  #overlayScore { font-size: 1.1rem; color: #ffe44e; letter-spacing: 2px; }
+  #overlayTip {
+    font-size: 0.78rem;
+    color: #88aacc;
+    text-align: center;
+    max-width: 280px;
+    line-height: 1.6;
+  }
+  #btnStart {
+    margin-top: 6px;
+    padding: 12px 36px;
+    font-size: 1rem;
+    font-family: 'Courier New', monospace;
+    background: #00e5ff;
+    color: #000;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: bold;
+    box-shadow: 0 0 18px #00e5ffaa;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  #btnStart:hover { transform: scale(1.05); box-shadow: 0 0 28px #00e5ff; }
+  #btnStart:active { transform: scale(0.97); }
+
+  #hud {
+    position: absolute;
+    top: 10px; left: 10px; right: 10px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hud-box {
+    background: rgba(0,0,0,0.55);
+    border: 1px solid #00e5ff33;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    color: #00e5ff;
+    letter-spacing: 1px;
+  }
+  .hud-val { font-size: 1rem; font-weight: bold; color: #fff; }
+
+  #sidePanel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 220px;
+    flex-shrink: 0;
+  }
+
+  .panel-box {
+    background: #0d0d1a;
+    border: 1px solid #00e5ff22;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .panel-box h3 {
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    color: #00e5ff;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #00e5ff22;
+    padding-bottom: 5px;
+  }
+
+  #camWrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: #050510;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  #webcam {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0.85;
+  }
+  #camCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(-1);
+  }
+  #camStatus {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.7);
+    font-size: 0.65rem;
+    text-align: center;
+    padding: 3px 4px;
+    letter-spacing: 1px;
+  }
+
+  #steerBar {
+    width: 100%;
+    height: 18px;
+    background: #111122;
+    border-radius: 9px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid #00e5ff22;
+  }
+  #steerFill {
+    position: absolute;
+    top: 0; bottom: 0;
+    background: #00e5ff;
+    transition: left 0.05s, width 0.05s;
+    border-radius: 9px;
+  }
+  #steerLabel {
+    font-size: 0.7rem;
+    color: #88aacc;
+    text-align: center;
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
+
+  .key-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+  .key {
+    display: inline-block;
+    background: #1a1a2e;
+    border: 1px solid #00e5ff44;
+    border-radius: 3px;
+    padding: 1px 7px;
+    font-size: 0.72rem;
+    color: #00e5ff;
+    min-width: 28px;
+    text-align: center;
+  }
+  .key-desc { font-size: 0.7rem; color: #88aacc; }
+
+  .stat-row { display: flex; justify-content: space-between; margin: 3px 0; font-size: 0.75rem; }
+  .stat-label { color: #557799; }
+  .stat-val { color: #e0e0ff; }
+
+  @media (max-width: 680px) {
+    #sidePanel { width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .panel-box { flex: 1 1 160px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>🚗 HandDrive</h1>
+<p id="subtitle">Virtual Hand Controlled Car Game</p>
+
+<div id="layout">
+  <div id="gameWrap">
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+      <div class="hud-box">SCORE<br><span class="hud-val" id="hudScore">0</span></div>
+      <div class="hud-box">SPEED<br><span class="hud-val" id="hudSpeed">0</span></div>
+      <div class="hud-box">DIST<br><span class="hud-val" id="hudDist">0m</span></div>
+    </div>
+    <div id="overlay">
+      <div id="overlayTitle">HandDrive</div>
+      <div id="overlayScore"></div>
+      <div id="overlayTip">
+        ✋ Show your hand to the webcam<br>
+        Move it <strong>left / right</strong> to steer<br><br>
+        ⌨ Or use <strong>Arrow Keys</strong>
+      </div>
+      <button id="btnStart">▶ START</button>
+    </div>
+  </div>
+
+  <div id="sidePanel">
+    <div class="panel-box">
+      <h3>📷 Camera</h3>
+      <div id="camWrap">
+        <video id="webcam" autoplay muted playsinline></video>
+        <canvas id="camCanvas"></canvas>
+        <div id="camStatus" style="color:#ffaa00">Initializing…</div>
+      </div>
+    </div>
+    <div class="panel-box">
+      <h3>🎮 Steering</h3>
+      <div id="steerBar"><div id="steerFill"></div></div>
+      <div id="steerLabel">Center</div>
+    </div>
+    <div class="panel-box">
+      <h3>⌨ Keyboard</h3>
+      <div class="key-row"><span class="key">←</span><span class="key-desc">Steer Left</span></div>
+      <div class="key-row"><span class="key">→</span><span class="key-desc">Steer Right</span></div>
+      <div class="key-row"><span class="key">R</span><span class="key-desc">Restart</span></div>
+    </div>
+    <div class="panel-box">
+      <h3>📊 Stats</h3>
+      <div class="stat-row"><span class="stat-label">Best Score</span><span class="stat-val" id="statBest">0</span></div>
+      <div class="stat-row"><span class="stat-label">Best Dist</span><span class="stat-val" id="statBestDist">0m</span></div>
+      <div class="stat-row"><span class="stat-label">Hand Source</span><span class="stat-val" id="statSrc">–</span></div>
+    </div>
+  </div>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1620248257/drawing_utils.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+<script>
+"use strict";
+
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const ROAD_W  = 340;
+const GAME_H  = 560;
+canvas.width  = ROAD_W;
+canvas.height = GAME_H;
+
+const LANE_COUNT = 3;
+const LANE_W     = ROAD_W / LANE_COUNT;
+const CAR_W      = 36;
+const CAR_H      = 60;
+const PLAYER_Y   = GAME_H - 110;
+const ENEMY_W    = 36;
+const ENEMY_H    = 60;
+const ROAD_COLOR = '#1a1a1a';
+const MARK_COLOR = '#ffff00';
+const BASE_SPEED = 3;
+const MAX_SPEED  = 14;
+
+let state = 'idle';
+let score, dist, speed, frameCount;
+let playerX;
+let enemies = [];
+let marks   = [];
+let bgLines = [];
+let bestScore = 0, bestDist = 0;
+
+let keys = { left: false, right: false };
+let handX = 0.5;
+let handActive = false;
+let handSource = 'keyboard';
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft')  keys.left  = true;
+  if (e.key === 'ArrowRight') keys.right = true;
+  if (e.key === 'r' || e.key === 'R') { if (state === 'over') initGame(); }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft')  keys.left  = false;
+  if (e.key === 'ArrowRight') keys.right = false;
+});
+
+document.getElementById('btnStart').addEventListener('click', initGame);
+
+const webcamEl  = document.getElementById('webcam');
+const camCanvas = document.getElementById('camCanvas');
+const camCtx    = camCanvas.getContext('2d');
+const camStatus = document.getElementById('camStatus');
+const statSrcEl = document.getElementById('statSrc');
+
+let mpHands = null;
+let cameraReady = false;
+
+function setCamStatus(msg, color) {
+  camStatus.textContent = msg;
+  camStatus.style.color = color || '#ffaa00';
+}
+
+function initMediaPipe() {
+  if (typeof Hands === 'undefined') {
+    setCamStatus('MediaPipe unavailable – keyboard only', '#ff4444');
+    return;
+  }
+
+  const MP_HANDS_VERSION = '0.4.1675469240';
+  mpHands = new Hands({
+    locateFile: file =>
+      `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${MP_HANDS_VERSION}/${file}`
+  });
+
+  mpHands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 0,
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.5
+  });
+
+  mpHands.onResults(onHandResults);
+
+  setCamStatus('Loading hand model…', '#ffaa00');
+  mpHands.initialize()
+    .then(() => {
+      setCamStatus('Model ready – starting camera…', '#ffaa00');
+      startCamera();
+    })
+    .catch(err => {
+      console.error('MediaPipe initialize() failed:', err);
+      setCamStatus('Model load failed – keyboard only', '#ff4444');
+    });
+}
+
+function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setCamStatus('Camera API unavailable – keyboard only', '#ff4444');
+    return;
+  }
+
+  navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+    audio: false
+  })
+  .then(stream => {
+    webcamEl.addEventListener('loadedmetadata', () => {
+      camCanvas.width  = webcamEl.videoWidth  || 320;
+      camCanvas.height = webcamEl.videoHeight || 240;
+      startFallbackLoop();
+    }, { once: true });
+
+    webcamEl.srcObject = stream;
+
+    setTimeout(() => {
+      if (!cameraReady && webcamEl.readyState >= 2) {
+        camCanvas.width  = webcamEl.videoWidth  || 320;
+        camCanvas.height = webcamEl.videoHeight || 240;
+        startFallbackLoop();
+      }
+    }, 1500);
+  })
+  .catch(err => {
+    console.warn('Camera error:', err);
+    const msg = err.name === 'NotAllowedError'
+      ? 'Camera denied – keyboard only'
+      : 'No camera – keyboard only';
+    setCamStatus(msg, '#ff4444');
+  });
+}
+
+let _lastHandFrame = 0;
+let _handLoopRunning = false;
+
+function startFallbackLoop() {
+  if (_handLoopRunning) return;
+  _handLoopRunning = true;
+  cameraReady = true;
+  setCamStatus('Show your hand ✋', '#00ff88');
+  resetNoHandTimer();
+
+  async function loop(ts) {
+    if (ts - _lastHandFrame >= 50 && webcamEl.readyState >= 2 && mpHands) {
+      _lastHandFrame = ts;
+      try {
+        await mpHands.send({ image: webcamEl });
+      } catch (err) {
+        console.warn('mpHands.send error:', err);
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+let noHandTimer = null;
+function resetNoHandTimer() {
+  clearTimeout(noHandTimer);
+  noHandTimer = setTimeout(() => {
+    if (cameraReady) {
+      handActive = false;
+      setCamStatus('No hand detected', '#ffaa00');
+    }
+  }, 2000);
+}
+
+function onHandResults(results) {
+  const cw = camCanvas.width  || 320;
+  const ch = camCanvas.height || 240;
+  camCtx.clearRect(0, 0, cw, ch);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const landmarks = results.multiHandLandmarks[0];
+
+    if (typeof drawConnectors === 'function' && typeof HAND_CONNECTIONS !== 'undefined') {
+      drawConnectors(camCtx, landmarks, HAND_CONNECTIONS, { color: '#00e5ff', lineWidth: 1.5 });
+      drawLandmarks(camCtx, landmarks, { color: '#ff4499', lineWidth: 1, radius: 3 });
+    } else {
+      camCtx.fillStyle = '#00e5ff';
+      for (const lm of landmarks) {
+        camCtx.beginPath();
+        camCtx.arc(lm.x * cw, lm.y * ch, 4, 0, Math.PI * 2);
+        camCtx.fill();
+      }
+    }
+
+    const palmX = (landmarks[0].x + landmarks[9].x) / 2;
+    handX = 1 - palmX;
+    handActive = true;
+    handSource = 'hand';
+    setCamStatus('✋ Hand tracked', '#00ff88');
+    resetNoHandTimer();
+  } else {
+    resetNoHandTimer();
+  }
+}
+
+const ENEMY_COLORS    = ['#e74c3c','#e67e22','#9b59b6','#1abc9c','#e91e63','#f39c12'];
+const OBSTACLE_COLORS = ['#7f8c8d','#95a5a6','#bdc3c7'];
+
+function randomLane() { return Math.floor(Math.random() * LANE_COUNT); }
+function laneToX(lane) { return lane * LANE_W + LANE_W / 2; }
+
+function spawnEnemy() {
+  const lane  = randomLane();
+  const isObs = Math.random() < 0.25;
+  enemies.push({
+    x: laneToX(lane),
+    y: -ENEMY_H - 10,
+    w: isObs ? 28 : ENEMY_W,
+    h: isObs ? 28 : ENEMY_H,
+    color: isObs
+      ? OBSTACLE_COLORS[Math.floor(Math.random() * OBSTACLE_COLORS.length)]
+      : ENEMY_COLORS[Math.floor(Math.random() * ENEMY_COLORS.length)],
+    isObs, lane
+  });
+}
+
+const MARK_H    = 48;
+const MARK_GAP  = 36;
+const MARK_CYCLE = MARK_H + MARK_GAP;
+let roadScroll  = 0;
+
+function drawMovingRoad(scroll) {
+  ctx.fillStyle = ROAD_COLOR;
+  ctx.fillRect(0, 0, ROAD_W, GAME_H);
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(2, GAME_H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ROAD_W - 2, 0); ctx.lineTo(ROAD_W - 2, GAME_H); ctx.stroke();
+  ctx.strokeStyle = MARK_COLOR; ctx.lineWidth = 2;
+  for (let l = 1; l < LANE_COUNT; l++) {
+    const lx = l * LANE_W;
+    let yy = (scroll % MARK_CYCLE) - MARK_H;
+    while (yy < GAME_H) {
+      ctx.fillStyle = MARK_COLOR;
+      ctx.fillRect(lx - 1, yy, 2, MARK_H);
+      yy += MARK_CYCLE;
+    }
+  }
+}
+
+function drawPlayerCar(x, y) {
+  const w = CAR_W, h = CAR_H, cx = x;
+  ctx.fillStyle = '#00aaff'; roundRect(ctx, cx-w/2, y-h/2, w, h, 7); ctx.fill();
+  ctx.fillStyle = '#005f99'; roundRect(ctx, cx-w/2+5, y-h/2+14, w-10, h*0.4, 4); ctx.fill();
+  ctx.fillStyle = '#aaddff'; roundRect(ctx, cx-w/2+7, y-h/2+16, w-14, 16, 3); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillRect(cx-w/2-4, y-h/2+6,  8, 14);
+  ctx.fillRect(cx+w/2-4, y-h/2+6,  8, 14);
+  ctx.fillRect(cx-w/2-4, y+h/2-20, 8, 14);
+  ctx.fillRect(cx+w/2-4, y+h/2-20, 8, 14);
+  ctx.fillStyle = '#ffffaa';
+  ctx.fillRect(cx-w/2+4,  y-h/2+4, 7, 5);
+  ctx.fillRect(cx+w/2-11, y-h/2+4, 7, 5);
+  ctx.fillStyle = '#ff2222';
+  ctx.fillRect(cx-w/2+4,  y+h/2-7, 7, 5);
+  ctx.fillRect(cx+w/2-11, y+h/2-7, 7, 5);
+}
+
+function drawEnemyCar(e) {
+  if (e.isObs) {
+    ctx.fillStyle = e.color;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.w/2, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffdd00'; ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('⚠', e.x, e.y);
+    return;
+  }
+  const w = e.w, h = e.h;
+  ctx.fillStyle = e.color; roundRect(ctx, e.x-w/2, e.y-h/2, w, h, 7); ctx.fill();
+  ctx.fillStyle = darken(e.color, 0.5); roundRect(ctx, e.x-w/2+5, e.y-h/2+14, w-10, h*0.4, 4); ctx.fill();
+  ctx.fillStyle = '#aaccee'; roundRect(ctx, e.x-w/2+7, e.y-h/2+16, w-14, 16, 3); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillRect(e.x-w/2-4, e.y-h/2+6,  8, 14);
+  ctx.fillRect(e.x+w/2-4, e.y-h/2+6,  8, 14);
+  ctx.fillRect(e.x-w/2-4, e.y+h/2-20, 8, 14);
+  ctx.fillRect(e.x+w/2-4, e.y+h/2-20, 8, 14);
+  ctx.fillStyle = '#ff2222';
+  ctx.fillRect(e.x-w/2+4,  e.y+h/2-7, 7, 5);
+  ctx.fillRect(e.x+w/2-11, e.y+h/2-7, 7, 5);
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x+r, y); c.lineTo(x+w-r, y); c.quadraticCurveTo(x+w, y, x+w, y+r);
+  c.lineTo(x+w, y+h-r); c.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  c.lineTo(x+r, y+h); c.quadraticCurveTo(x, y+h, x, y+h-r);
+  c.lineTo(x, y+r); c.quadraticCurveTo(x, y, x+r, y);
+  c.closePath();
+}
+
+function darken(hex, factor) {
+  let c = hex.replace('#','');
+  if (c.length === 3) c = c.split('').map(x=>x+x).join('');
+  const r = Math.floor(parseInt(c.slice(0,2),16)*factor);
+  const g = Math.floor(parseInt(c.slice(2,4),16)*factor);
+  const b = Math.floor(parseInt(c.slice(4,6),16)*factor);
+  return `rgb(${r},${g},${b})`;
+}
+
+function checkCollision(px, py) {
+  const pLeft = px-CAR_W/2+4, pRight = px+CAR_W/2-4;
+  const pTop  = py-CAR_H/2+8, pBot   = py+CAR_H/2-8;
+  for (const e of enemies) {
+    const eLeft = e.x-e.w/2+2, eRight = e.x+e.w/2-2;
+    const eTop  = e.y-e.h/2+2, eBot   = e.y+e.h/2-2;
+    if (pLeft < eRight && pRight > eLeft && pTop < eBot && pBot > eTop) return true;
+  }
+  return false;
+}
+
+function updateSteerUI(normalizedPos) {
+  const fill  = document.getElementById('steerFill');
+  const label = document.getElementById('steerLabel');
+  const pct   = normalizedPos * 100;
+  const left  = Math.min(pct, 50);
+  const right = Math.max(pct, 50);
+  fill.style.left  = left + '%';
+  fill.style.width = (right - left) + '%';
+  if (normalizedPos < 0.4)      label.textContent = '◀ LEFT';
+  else if (normalizedPos > 0.6) label.textContent = 'RIGHT ▶';
+  else                          label.textContent = '— CENTER —';
+}
+
+function initGame() {
+  score = 0; dist = 0; speed = BASE_SPEED; frameCount = 0;
+  enemies = []; roadScroll = 0; playerX = ROAD_W / 2;
+  document.getElementById('overlay').classList.add('hidden');
+  state = 'running';
+  requestAnimationFrame(gameLoop);
+}
+
+function gameOver() {
+  state = 'over';
+  if (score > bestScore) bestScore = score;
+  if (Math.round(dist) > bestDist) bestDist = Math.round(dist);
+  document.getElementById('statBest').textContent     = bestScore;
+  document.getElementById('statBestDist').textContent = bestDist + 'm';
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  document.getElementById('overlayTitle').textContent = '💥 GAME OVER';
+  document.getElementById('overlayScore').textContent = `Score: ${score}  |  Distance: ${Math.round(dist)}m`;
+  document.getElementById('overlayTip').innerHTML =
+    `Best: ${bestScore} pts &nbsp;|&nbsp; ${bestDist}m<br><br>Press <strong>R</strong> or click to restart`;
+  document.getElementById('btnStart').textContent = '↺ RESTART';
+}
+
+function gameLoop() {
+  if (state !== 'running') return;
+  frameCount++;
+  speed = Math.min(BASE_SPEED + score * 0.004, MAX_SPEED);
+
+  let steerNorm = 0.5;
+  const MOVE_SPEED = 3.5;
+
+  if (handActive && handSource === 'hand') {
+    const targetX = handX * ROAD_W;
+    const clampedTarget = Math.max(CAR_W/2, Math.min(ROAD_W-CAR_W/2, targetX));
+    playerX += (clampedTarget - playerX) * 0.12;
+    steerNorm = handX;
+  } else {
+    if (keys.left)  { playerX -= MOVE_SPEED; steerNorm = 0.2; }
+    if (keys.right) { playerX += MOVE_SPEED; steerNorm = 0.8; }
+    if (!keys.left && !keys.right) steerNorm = 0.5;
+  }
+
+  playerX = Math.max(CAR_W/2+2, Math.min(ROAD_W-CAR_W/2-2, playerX));
+  roadScroll = (roadScroll + speed) % MARK_CYCLE;
+
+  const spawnRate = Math.max(45, 120 - score * 0.15);
+  if (frameCount % Math.floor(spawnRate) === 0) spawnEnemy();
+
+  for (const e of enemies) e.y += speed * 1.1;
+  enemies = enemies.filter(e => e.y < GAME_H + 80);
+
+  for (const e of enemies) {
+    if (!e.scored && e.y > PLAYER_Y + CAR_H) {
+      e.scored = true;
+      score += e.isObs ? 15 : 10;
+    }
+  }
+  dist += speed * 0.05;
+
+  if (checkCollision(playerX, PLAYER_Y)) { gameOver(); return; }
+
+  document.getElementById('hudScore').textContent = score;
+  document.getElementById('hudSpeed').textContent = Math.round(speed * 10);
+  document.getElementById('hudDist').textContent  = Math.round(dist) + 'm';
+  document.getElementById('statSrc').textContent  = handActive ? '✋ Hand' : '⌨ Keys';
+  updateSteerUI(steerNorm);
+
+  ctx.clearRect(0, 0, ROAD_W, GAME_H);
+  drawMovingRoad(roadScroll);
+  for (const e of enemies) drawEnemyCar(e);
+  drawPlayerCar(playerX, PLAYER_Y);
+
+  if (speed > 8) {
+    ctx.save();
+    ctx.globalAlpha = (speed - 8) / MAX_SPEED * 0.25;
+    ctx.fillStyle = '#00aaff';
+    ctx.fillRect(0, 0, ROAD_W, GAME_H);
+    ctx.restore();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener('load', () => {
+  document.getElementById('overlayTitle').textContent = 'HandDrive';
+  document.getElementById('overlayScore').textContent = '';
+  document.getElementById('overlayTip').innerHTML =
+    `✋ Show your hand to the webcam<br>
+     Move it <strong>left / right</strong> to steer<br><br>
+     ⌨ Or use <strong>Arrow Keys</strong>`;
+  document.getElementById('btnStart').textContent = '▶ START';
+  initMediaPipe();
+});
+</script>
+</body>
+</html>
